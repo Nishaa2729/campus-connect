@@ -1,11 +1,16 @@
-import { Link } from 'react-router-dom';
+import Navbar from '../../components/Navbar';
+import { useAuth } from '../../context/AuthContext';
 
 export default function StudentDashboard() {
+  const { user } = useAuth();
+
   return (
-    <div style={{ padding: '2rem', fontFamily: 'sans-serif' }}>
-      <h1>Student Dashboard</h1>
-      <p>View courses, attendance, assignments, and notices.</p>
-      <Link to="/login">Back to Login</Link>
+    <div style={{ fontFamily: 'sans-serif' }}>
+      <Navbar />
+      <main style={{ padding: '2rem' }}>
+        <h1>Welcome, {user?.name}</h1>
+        <p>Student Dashboard: View your enrolled courses, attendance, and campus notices.</p>
+      </main>
     </div>
   );
 }
