@@ -1,4 +1,5 @@
-import { createContext, useContext, useState } from 'react';
+import { createContext, useContext, useState, useEffect } from 'react';
+import { apiRequest } from '../services/api';
 
 const AuthContext = createContext(null);
 
@@ -7,40 +8,76 @@ export function AuthProvider({ children }) {
     const savedUser = localStorage.getItem('campusconnect_user');
     return savedUser ? JSON.parse(savedUser) : null;
   });
+  const [token, setToken] = useState(() => localStorage.getItem('campusconnect_token'));
+  const [loading, setLoading] = useState(Boolean(localStorage.getItem('campusconnect_token')));
 
-  const login = ({ email, password, role }) => {
-    if (!email.trim() || !password.trim()) {
-      return { success: false, message: 'Please enter both email and password.' };
+  useEffect(() => {
+    async function verifySession() {
+      if (!token) {
+        setLoading(false);
+        return;
+      }
+
+      try {
+        const data = await apiRequest('/auth/me');
+        setUser(data.user);
+        localStorage.setItem('campusconnect_user', JSON.stringify(data.user));
+      } catch {
+        localStorage.removeItem('campusconnect_token');
+        localStorage.removeItem('campusconnect_user');
+        setToken(null);
+        setUser(null);
+      } finally {
+        setLoading(false);
+      }
     }
 
-    if (password.length < 4) {
-      return { success: false, message: 'Password must be at least 4 characters.' };
-    }
+    verifySession();
+  }, [token]);
 
-    // Temporary local auth (will connect to Express + PostgreSQL API later)
-    const userData = {
-      name: email.split('@')[0],
-      email,
-      role,
-    };
+  const login = async (email, password, role) => {
+    const data = await apiRequest('/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ email, password, role }),
+    });
 
-    localStorage.setItem('campusconnect_user', JSON.stringify(userData));
-    setUser(userData);
-    return { success: true };
+    localStorage.setItem('campusconnect_token', data.token);
+    localStorage.setItem('campusconnect_user', JSON.stringify(data.user));
+    setToken(data.token);
+    setUser(data.user);
+
+    return data.user;
   };
 
   const logout = () => {
+    localStorage.removeItem('campusconnect_token');
     localStorage.removeItem('campusconnect_user');
+    setToken(null);
     setUser(null);
   };
 
   return (
-    <AuthContext.Provider value={{ user, login, logout }}>
+    <AuthContext.Provider
+      value={{
+        user,
+        token,
+        loading,
+        isAuthenticated: Boolean(user && token),
+        login,
+        logout,
+      }}
+    >
       {children}
     </AuthContext.Provider>
   );
 }
 
 export function useAuth() {
-  return useContext(AuthContext);
+  const context = useContext(AuthContext);
+  if (!context) {
+    throw new Error('useAuth must be used within an AuthProvider');
+  }
+  return context;
 }
+
+export default AuthContext;
